@@ -1,36 +1,58 @@
 #!/usr/bin/env python3
-"""Write the entry text to entry.txt.
+"""Emit a visiting alien's one-star review of Earth.
 
-Entry for make.fun's "One-Star Earth: An Alien's Verdict".
-Deterministic: a fixed text, no network, no randomness, no clock.
+The whole submission is one fixed verdict. This script keeps the
+review as separate grievances, stitches them together, sanity-checks
+the result, and drops it into the output folder as entry.txt.
+Same bytes on every run: no input, no clock, no dice.
 """
+
 import os
-from pathlib import Path
 
-LINE = "One star: my 'fast' train never arrived, my paid window seat faced a wall, and the water cost extra. Would not orbit again."
-TEXT = LINE + "\n"
-MAX_CHARS = 250
+# The review, broken into the pieces a booking site would display.
+RATING = "One star"
+GRIEVANCES = (
+    "my 'fast' train never arrived",
+    "my paid window seat faced a wall",
+    "and the water cost extra",
+)
+SIGN_OFF = "Would not orbit again."
+LIMIT = 250  # the sprint caps the verdict at 250 characters
 
 
-def validate(text: str) -> None:
-    body = text[:-1] if text.endswith("\n") else text
-    if not (1 <= len(body) <= MAX_CHARS):
-        raise ValueError("entry length out of range")
+def compose_review() -> str:
+    """Assemble the final line from its segments, in display order."""
+    segments = [RATING + ":", ", ".join(GRIEVANCES) + ".", SIGN_OFF]
+    return " ".join(segments)
+
+
+def check_review(body: str) -> None:
+    """Refuse to write anything that breaks the sprint's shape."""
+    problems = []
     if not body.strip():
-        raise ValueError("entry must not be only whitespace")
+        problems.append("the review is blank")
+    if len(body) > LIMIT:
+        problems.append("the review is over the character limit")
     if "\n" in body or "\r" in body:
-        raise ValueError("entry must be a single line")
-    sentences = sum(body.count(c) for c in ".!?")
-    if sentences > 2:
-        raise ValueError("too many sentences")
+        problems.append("the review spills onto a second line")
+    if sum(body.count(mark) for mark in ".!?") > 2:
+        problems.append("the review rambles past two sentences")
+    if problems:
+        raise SystemExit("entry rejected: " + "; ".join(problems))
 
 
-def main() -> None:
-    validate(TEXT)
-    out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output")
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "entry.txt").write_bytes(TEXT.encode("utf-8"))
+def target_path() -> str:
+    folder = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
+    os.makedirs(folder, exist_ok=True)
+    return os.path.join(folder, "entry.txt")
+
+
+def run() -> None:
+    body = compose_review()
+    check_review(body)
+    with open(target_path(), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(body + "\n")
 
 
 if __name__ == "__main__":
-    main()
+    run()
